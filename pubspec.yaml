@@ -1,0 +1,80 @@
+name: moto_companion
+description: "Open companion app for connected motorcycles — BLE, local-first."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^2.5.1
+
+  # Navigation
+  go_router: ^14.2.0
+
+  # BLE (cross-platform, supports MTU + notifications)
+  flutter_reactive_ble: ^5.3.1
+  permission_handler: ^11.3.1
+
+  # Local-first storage (pure-Dart, no codegen)
+  sembast: ^3.7.1
+  path_provider: ^2.1.3
+  shared_preferences: ^2.2.3
+
+  # Maps (keyless, OpenStreetMap) + geo
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  geolocator: ^12.0.0
+
+  # Charts & UI
+  fl_chart: ^0.68.0
+  google_fonts: ^6.2.1
+
+  # Utils
+  intl: ^0.19.0
+  collection: ^1.18.0
+  uuid: ^4.4.0
+  audioplayers: ^6.8.1
+  liquid_glass_renderer: ^1.0.0-dev.3
+  flutter_svg: ^2.5.1
+  mobile_scanner: ^7.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+  # Brand asset generators (used at build-time only)
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.1
+  fake_async: ^1.3.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+    - assets/audio/
+    - assets/icons/
+
+# App launcher icon (Android adaptive + iOS)
+flutter_launcher_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  image_path: "assets/brand/logo_icon.png"
+  adaptive_icon_background: "#000000"
+  adaptive_icon_foreground: "assets/brand/logo_fg.png"
+
+# Native launch splash (shown before Flutter boots)
+flutter_native_splash:
+  color: "#000000"
+  image: "assets/brand/logo_splash.png"
+  android_12:
+    color: "#000000"
+    image: "assets/brand/logo_splash_a12.png"
+  ios: true
+  android: true

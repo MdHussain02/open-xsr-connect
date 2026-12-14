@@ -1,0 +1,25 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+
+import 'app.dart';
+import 'data/app_database.dart';
+import 'state/providers.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final db = await openAppDatabase();
+  // The floating nav bar is Liquid Glass on iOS: compile its shaders now so
+  // the first frame doesn't hitch.
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    await LiquidGlass.precache();
+  }
+
+  runApp(
+    ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const MotoCompanionApp(),
+    ),
+  );
+}
