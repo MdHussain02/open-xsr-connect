@@ -95,18 +95,27 @@ class TachGauge extends StatelessWidget {
                             ),
                       ),
                     ),
+                    // Speed: shrinks to stay clear of the scale numerals
+                    // at three digits.
                     at(
                       -0.12,
-                      Text(
-                        speedKmh.round().toString(),
-                        style:
-                            AppTypography.readout(
-                              AppColors.textHigh,
-                              size: r * 0.62,
-                            ).copyWith(
-                              fontStyle: FontStyle.italic,
-                              fontWeight: FontWeight.w800,
-                            ),
+                      SizedBox(
+                        width: r * 1.04,
+                        height: r * 0.62,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            speedKmh.round().toString(),
+                            style:
+                                AppTypography.readout(
+                                  AppColors.textHigh,
+                                  size: r * 0.62,
+                                ).copyWith(
+                                  fontStyle: FontStyle.italic,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ),
                       ),
                     ),
                     at(
@@ -142,7 +151,7 @@ class TachGauge extends StatelessWidget {
                       top: center.dy + r * 0.44,
                       child: FractionalTranslation(
                         translation: const Offset(0, -0.5),
-                        child: _VvaLamp(on: rpm >= vvaRpm, width: r * 0.36),
+                        child: VvaLamp(on: rpm >= vvaRpm, width: r * 0.36),
                       ),
                     ),
                     at(
@@ -172,18 +181,19 @@ class TachGauge extends StatelessWidget {
 
 /// The VVA indicator: the traced lettering, faint when off, bright white
 /// with a soft glow when on.
-class _VvaLamp extends StatelessWidget {
-  const _VvaLamp({required this.on, required this.width});
+/// The VVA indicator lamp (lit from 7,000 rpm), shared by both dashboards.
+class VvaLamp extends StatelessWidget {
+  const VvaLamp({super.key, required this.on, required this.width});
   final bool on;
   final double width;
 
   static const _asset = 'assets/icons/vva.svg';
 
   Widget _mark(Color color) => SvgPicture.asset(
-        _asset,
-        width: width,
-        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-      );
+    _asset,
+    width: width,
+    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -202,7 +212,9 @@ class _VvaLamp extends StatelessWidget {
                 opacity: t * 0.85,
                 child: ImageFiltered(
                   imageFilter: ImageFilter.blur(
-                      sigmaX: width * 0.06, sigmaY: width * 0.06),
+                    sigmaX: width * 0.06,
+                    sigmaY: width * 0.06,
+                  ),
                   child: _mark(Colors.white),
                 ),
               ),
@@ -286,7 +298,9 @@ class _TachPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = r * 0.075
       ..strokeCap = StrokeCap.butt
-      ..color = const Color(0xFF6A6A6A);
+      ..color = value >= redFrom
+          ? const Color(0xFFFF3B22)
+          : const Color(0xFF8E2418);
     final redRect = Rect.fromCircle(center: center, radius: r * 0.93);
     const segs = 10;
     for (var i = 0; i < segs; i++) {
@@ -343,11 +357,51 @@ class _TachPainter extends CustomPainter {
     // up it tracks the scale exactly.
     final settle = (value * 20).clamp(0.0, 1.0);
     final a = _start + _sweep * value - ext * (1 - settle);
+
+    // Lit trail just inside the ring, from 0 up to the needle.
+    if (value > 0.002) {
+      final trailRect = Rect.fromCircle(center: center, radius: r * 0.985);
+      canvas.drawArc(
+        trailRect,
+        _start,
+        _sweep * value,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.03
+          ..strokeCap = StrokeCap.butt
+          // Rotated so the gradient runs 0 → max along the scale.
+          ..shader = SweepGradient(
+            endAngle: _sweep,
+            colors: const [
+              Color(0x55FFFFFF),
+              Color(0xDDFFFFFF),
+              Color(0xFFFF3B22),
+            ],
+            stops: [0, redFrom * 0.95, 1],
+            transform: const GradientRotation(_start),
+          ).createShader(trailRect),
+      );
+    }
+
+    // Needle: rides the tick band, outside the numerals, so it never
+    // covers a number.
+    final inRed = value >= redFrom;
+    final needleColor = inRed ? const Color(0xFFFF3B22) : AppColors.textHigh;
     canvas.drawLine(
-      _p(a, r * 0.66),
-      _p(a, r * 0.95),
+      _p(a, r * 0.86),
+      _p(a, r * 1.02),
       Paint()
-        ..color = AppColors.textHigh
+        ..color = needleColor.withValues(alpha: 0.5)
+        ..strokeWidth = math.max(6.0, r * 0.04)
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.02),
+    );
+    canvas.drawLine(
+      _p(a, r * 0.86),
+      _p(a, r * 1.02),
+      Paint()
+        ..color = needleColor
         ..strokeWidth = math.max(4.0, r * 0.028)
         ..strokeCap = StrokeCap.round,
     );

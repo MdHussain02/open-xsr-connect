@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 
 import 'ble_constants.dart';
+import 'ble_log.dart';
 import 'motocon_codec.dart';
 import 'telemetry.dart';
+import 'telemetry_map.dart';
 import 'vehicle_frame.dart';
 import 'vehicle_link.dart';
 
@@ -138,8 +140,10 @@ class ReactiveBleVehicleLink implements VehicleLink {
         .listen((update) async {
       switch (update.connectionState) {
         case DeviceConnectionState.connected:
+          BleLog.instance.event('connected ${vehicle.name}');
           await _onConnected(vehicle.id);
         case DeviceConnectionState.disconnected:
+          BleLog.instance.event('disconnected');
           _authed = false;
           _stopPeriodic();
           _setStatus(LinkStatus.disconnected);
@@ -153,15 +157,31 @@ class ReactiveBleVehicleLink implements VehicleLink {
     _setStatus(LinkStatus.negotiating);
     try {
       _mtu = await _ble.requestMtu(deviceId: id, mtu: BleConstants.requestedMtu);
+      BleLog.instance.event('mtu $_mtu');
     } catch (_) {
       // Some stacks reject a custom MTU; continue at the default.
     }
     final txChar =
         QualifiedCharacteristic(serviceId: _svc, characteristicId: _tx, deviceId: id);
     _notifySub = _ble.subscribeToCharacteristic(txChar).listen((data) {
+      BleLog.instance.inbound(data);
       final auth = MotoConCodec.authResult(data);
       if (auth != null) {
         _onAuth(auth);
+        return;
+      }
+      // Live ride data, decoded with the map from Settings → Bike data
+      // log: SCCU2 0x6A common / 0x6B local / 0x6C CAN, SCCU1 0x5B / 0x55
+      // / 0x56 (the XSR155 is SCCU1).
+      if (data.isNotEmpty && TelemetryMap.dataStarts.contains(data[0])) {
+        final map = TelemetryMapStore.instance.map;
+        if (map != null) {
+          final v = map.decode(data);
+          if (v.isNotEmpty) {
+            _last = TelemetryKeys.apply(_last, v);
+            if (!_telemetryCtrl.isClosed) _telemetryCtrl.add(_last);
+          }
+        }
         return;
       }
       final t = tryDecodeTelemetry(data, _last);
@@ -192,6 +212,7 @@ class ReactiveBleVehicleLink implements VehicleLink {
   }
 
   void _onAuth(bool accepted) {
+    BleLog.instance.event(accepted ? 'auth accepted' : 'auth rejected');
     if (_ccuid != null) onAuthResult?.call(_ccuid!, accepted);
     if (!accepted || _authed) return;
     _authed = true;
@@ -249,6 +270,7 @@ class ReactiveBleVehicleLink implements VehicleLink {
         serviceId: _svc, characteristicId: _rx, deviceId: id);
     try {
       await _ble.writeCharacteristicWithoutResponse(rxChar, value: bytes);
+      BleLog.instance.outbound(bytes);
     } catch (_) {}
   }
 

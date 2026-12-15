@@ -5,10 +5,12 @@ import '../../features/about/about_screen.dart';
 import '../../features/connect/connect_screen.dart';
 import '../../features/connect/scan_bike_code_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/fuel/fuel_screen.dart';
 import '../../features/map/map_screen.dart';
 import '../../features/notifications/meter_notifications_screen.dart';
 import '../../features/rides/ride_detail_screen.dart';
 import '../../features/rides/rides_screen.dart';
+import '../../features/settings/bike_log_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/splash/splash_screen.dart';
 import 'nav_scaffold.dart';
@@ -31,6 +33,14 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/scan-bike',
       builder: (_, __) => const ScanBikeCodeScreen(),
+    ),
+    GoRoute(
+      path: '/fuel',
+      builder: (_, __) => const FuelScreen(),
+    ),
+    GoRoute(
+      path: '/bike-log',
+      builder: (_, __) => const BikeLogScreen(),
     ),
     GoRoute(
       path: '/about',

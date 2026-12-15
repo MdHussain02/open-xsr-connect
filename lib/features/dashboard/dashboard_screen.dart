@@ -11,6 +11,7 @@ import '../../core/widgets/stat_tile.dart';
 import '../../phone/phone_forwarder.dart';
 import '../../state/providers.dart';
 import '../splash/brand_mark.dart';
+import 'landscape_cluster.dart';
 import 'widgets/tach_gauge.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -20,6 +21,14 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Landscape: full-screen car-style cluster.
+    if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: LandscapeCluster(),
+      );
+    }
+
     final tele = ref.watch(telemetryProvider).value ?? VehicleTelemetry.zero;
     final recording = ref.watch(rideRecorderProvider);
 
@@ -232,11 +241,12 @@ class _DashDrawer extends StatelessWidget {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.local_parking_rounded),
-              title: const Text('Parking location'),
+              leading: const Icon(Icons.local_gas_station_rounded),
+              title: const Text('Fuel consumption'),
+              subtitle: const Text('Usage, mileage & range'),
               onTap: () {
                 Navigator.pop(context);
-                context.go('/map');
+                context.push('/fuel');
               },
             ),
             const Spacer(),
