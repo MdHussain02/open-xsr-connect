@@ -6,6 +6,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../tour/tour_store.dart';
+
 /// Animated launch splash built from the logo's two layers
 /// (assets/brand/logo_emblem.png + logo_banner.png).
 ///
@@ -84,10 +86,16 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
     _c.addStatusListener((s) {
-      if (s == AnimationStatus.completed && mounted) context.go('/dashboard');
+      if (s == AnimationStatus.completed) _leave();
     });
     _c.forward();
     _prepareRev();
+  }
+
+  /// On to the dashboard, or the app tour on the first launch.
+  Future<void> _leave() async {
+    final seen = await TourStore.seen();
+    if (mounted) context.go(seen ? '/dashboard' : '/tour');
   }
 
   Future<void> _prepareRev() async {

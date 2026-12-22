@@ -309,7 +309,7 @@ class _Label extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
         child: Text(
-          text.toUpperCase(),
+          text,
           style: Theme.of(context).textTheme.labelSmall,
         ),
       );
@@ -398,12 +398,10 @@ class _PairingCardState extends ConsumerState<_PairingCard> {
   Widget build(BuildContext context) {
     ref.watch(linkStatusProvider);
     final ctl = ref.read(vehicleLinkProvider.notifier);
-    final real = ctl.kind == LinkKind.real;
-    final status = switch ((real, _key != null, ctl.meterAuth)) {
-      (false, _, _) => 'Not needed for the simulator',
-      (true, false, _) => 'Not set — the meter will ignore messages',
-      (true, true, MeterAuth.accepted) => 'Set · accepted by the bike',
-      (true, true, MeterAuth.refused) => 'Set · refused by the bike — check it',
+    final status = switch ((_key != null, ctl.meterAuth)) {
+      (false, _) => 'Not set — the meter will ignore messages',
+      (true, MeterAuth.accepted) => 'Set · accepted by the bike',
+      (true, MeterAuth.refused) => 'Set · refused by the bike — check it',
       _ => 'Set',
     };
     return Card(

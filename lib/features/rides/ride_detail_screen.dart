@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/mono_tiles.dart';
 import '../../core/widgets/stat_tile.dart';
 import '../../data/ride.dart';
 
@@ -42,6 +43,7 @@ class RideDetailScreen extends StatelessWidget {
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName:
                             'com.motocompanion.moto_companion',
+                        tileBuilder: monoTile,
                       ),
                       PolylineLayer(
                         polylines: [

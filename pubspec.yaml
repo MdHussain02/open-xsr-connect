@@ -1,7 +1,7 @@
 name: moto_companion
 description: "Open companion app for connected motorcycles — BLE, local-first."
 publish_to: "none"
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
@@ -67,9 +67,9 @@ flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  image_path: "assets/brand/logo_icon_beta.png"
+  image_path: "assets/brand/logo_icon_xsr.png"
   adaptive_icon_background: "#000000"
-  adaptive_icon_foreground: "assets/brand/logo_fg_beta.png"
+  adaptive_icon_foreground: "assets/brand/logo_fg_xsr.png"
 
 # Native launch splash (shown before Flutter boots)
 flutter_native_splash:

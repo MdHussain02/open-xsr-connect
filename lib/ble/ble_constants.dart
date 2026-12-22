@@ -6,7 +6,7 @@
 ///
 /// NOTE: the higher-level frame opcodes are not yet fully mapped. The codec in
 /// `vehicle_frame.dart` is a spec-shaped abstraction to be completed/verified
-/// against a real vehicle. Until then the in-app [simulator] drives the UI.
+/// against a real vehicle.
 class BleConstants {
   BleConstants._();
 

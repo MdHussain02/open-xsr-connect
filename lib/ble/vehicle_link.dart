@@ -3,10 +3,7 @@ import 'vehicle_frame.dart';
 
 /// Abstraction over the connection to a vehicle.
 ///
-/// Two implementations are interchangeable behind this interface:
-///  * [ReactiveBleVehicleLink] — real BLE over the Nordic UART Service.
-///  * [SimulatedVehicleLink]   — an in-app simulator, so the whole app runs
-///    and demos without hardware.
+/// Implemented by [ReactiveBleVehicleLink]: BLE over the Nordic UART Service.
 abstract class VehicleLink {
   /// Connection lifecycle updates.
   Stream<LinkStatus> get status;

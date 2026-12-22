@@ -49,7 +49,7 @@ void main() {
   test('generation from advertised name', () {
     expect(MotoConCodec.generationOf(
         MotoConCodec.ccuidFromName('YCCU_00080123456789')), CcuGeneration.sccu2);
-    expect(MotoConCodec.ccuidFromName('XSR155 Simulator'), isNull);
+    expect(MotoConCodec.ccuidFromName('Some Headset'), isNull);
   });
 
   test('state machine: flags read once, text sent in two frames, seq bumps',

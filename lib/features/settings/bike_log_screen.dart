@@ -87,7 +87,7 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
                           e,
-                          style: const TextStyle(color: Colors.redAccent),
+                          style: const TextStyle(color: AppColors.danger),
                         ),
                       ),
               ),

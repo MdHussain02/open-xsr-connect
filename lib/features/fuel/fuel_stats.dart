@@ -31,6 +31,7 @@ class FuelBucket {
   final String label;
   double litres = 0;
   double km = 0;
+  double cost = 0;
 
   double? get kmPerL => litres > 0.001 ? km / litres : null;
 }

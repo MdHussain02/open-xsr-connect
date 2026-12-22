@@ -7,95 +7,122 @@ import '../../ble/bike_label.dart';
 import '../../ble/telemetry.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../core/widgets/connection_pill.dart';
+import '../../core/widgets/link_icon.dart';
 import '../../features/splash/brand_mark.dart';
 import '../../phone/pairing_store.dart';
 import '../../state/providers.dart';
+import '../tour/tour_screen.dart';
 
-class ConnectScreen extends ConsumerWidget {
+class ConnectScreen extends ConsumerStatefulWidget {
   const ConnectScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(vehicleLinkProvider); // rebuild when the link is swapped
-    final kind = ref.read(vehicleLinkProvider.notifier).kind;
-    final status =
-        ref.watch(linkStatusProvider).value ?? LinkStatus.disconnected;
+  ConsumerState<ConnectScreen> createState() => _ConnectScreenState();
+}
+
+class _ConnectScreenState extends ConsumerState<ConnectScreen> {
+  /// Null while the permission question is open.
+  bool? _allowed;
+
+  @override
+  void initState() {
+    super.initState();
+    _askPermission();
+  }
+
+  Future<void> _askPermission() async {
+    final p = await [
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      Permission.locationWhenInUse,
+    ].request();
+    if (!mounted) return;
+    setState(
+      () => _allowed =
+          (p[Permission.bluetoothScan]?.isGranted ?? false) &&
+          (p[Permission.bluetoothConnect]?.isGranted ?? false),
+    );
+  }
+
+  Future<void> _allow() async {
+    // Android stops asking after two refusals; only its settings help then.
+    if (await Permission.bluetoothScan.isPermanentlyDenied ||
+        await Permission.bluetoothConnect.isPermanentlyDenied) {
+      await openAppSettings();
+      return;
+    }
+    await _askPermission();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final link = ref.watch(vehicleLinkProvider);
+    final status = ref.watch(linkStatusProvider).value ?? link.currentStatus;
+    // Searching drops the current connection, so only search without one.
+    final linked =
+        status.isConnected ||
+        status == LinkStatus.connecting ||
+        status == LinkStatus.negotiating;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Connect')),
+      appBar: AppBar(
+        title: const Text('Connect'),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                context.push('/tour', extra: TourScreen.connectPage),
+            child: const Text('How to connect'),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ConnectionPill(status: status),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Source', style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: AppSpacing.sm),
-          SegmentedButton<LinkKind>(
-            segments: const [
-              ButtonSegment(
-                value: LinkKind.simulator,
-                icon: Icon(Icons.memory_rounded),
-                label: Text('Simulator'),
-              ),
-              ButtonSegment(
-                value: LinkKind.real,
-                icon: Icon(Icons.bluetooth_rounded),
-                label: Text('My bike'),
-              ),
-            ],
-            selected: {kind},
-            onSelectionChanged: (s) async {
-              final ctrl = ref.read(vehicleLinkProvider.notifier);
-              if (s.first == LinkKind.real) {
-                await _ensureBlePermissions();
-                ctrl.useRealBle();
-              } else {
-                ctrl.useSimulator();
-              }
-              ref.invalidate(scanProvider);
-            },
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          FilledButton.icon(
-            onPressed: () => context.push('/scan-bike'),
-            icon: const Icon(Icons.qr_code_scanner_rounded),
-            label: const Text('Scan the code on my bike'),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Nearby vehicles',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              if (status == LinkStatus.scanning)
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+          if (linked)
+            Card(
+              child: ListTile(
+                contentPadding: const EdgeInsets.all(AppSpacing.lg),
+                leading: LinkIcon(status: status, size: 22),
+                title: Text(link.connectedName ?? 'Your bike'),
+                subtitle: Text(
+                  status.isConnected ? 'Connected' : 'Connecting…',
                 ),
+                trailing: TextButton(
+                  onPressed: link.disconnect,
+                  child: Text(status.isConnected ? 'Disconnect' : 'Cancel'),
+                ),
+              ),
+            )
+          else ...[
+            FilledButton.icon(
+              onPressed: () => context.push('/scan-bike'),
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: const Text('Scan the code on my bike'),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'Nearby bikes',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (_allowed == true)
+              const _ScanList()
+            else if (_allowed == false) ...[
+              const _Hint(
+                'The app needs Bluetooth permission to find your bike.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton(
+                onPressed: _allow,
+                child: const Text('Allow Bluetooth'),
+              ),
             ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const _ScanList(),
+          ],
           const SizedBox(height: AppSpacing.xl),
           const _CompatFooter(),
         ],
       ),
     );
-  }
-
-  Future<void> _ensureBlePermissions() async {
-    await [
-      Permission.bluetoothScan,
-      Permission.bluetoothConnect,
-      Permission.locationWhenInUse,
-    ].request();
   }
 }
 
@@ -104,10 +131,6 @@ class _ScanList extends ConsumerWidget {
 
   Future<void> _connectTo(
       BuildContext context, WidgetRef ref, DiscoveredVehicle v) async {
-    if (v.simulated) {
-      await ref.read(vehicleLinkProvider).connect(v);
-      return;
-    }
     final hasKey = await PairingStore.passKey() != null;
     if (!context.mounted) return;
     if (hasKey) {
@@ -183,12 +206,26 @@ class _ScanList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scan = ref.watch(scanProvider);
-    final status =
-        ref.watch(linkStatusProvider).value ?? LinkStatus.disconnected;
 
     return scan.when(
-      loading: () => const _Hint('Searching for vehicles…'),
-      error: (e, _) => _Hint('Scan error: $e', error: true),
+      loading: () => const _Hint(
+        'Searching… Turn the ignition on and stand next to the bike.',
+      ),
+      error: (_, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _Hint(
+            'The search didn\'t start. Turn on Bluetooth and Location, then '
+            'search again.',
+            error: true,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton(
+            onPressed: () => ref.invalidate(scanProvider),
+            child: const Text('Search again'),
+          ),
+        ],
+      ),
       data: (vehicles) {
         if (vehicles.isEmpty) {
           return const _Hint(
@@ -204,32 +241,21 @@ class _ScanList extends ConsumerWidget {
                 child: Card(
                   child: ListTile(
                     shape: const RoundedRectangleBorder(
-                      borderRadius: AppSpacing.brLg,
+                      borderRadius: AppSpacing.brXl,
                     ),
-                    leading: Icon(
-                      v.simulated
-                          ? Icons.memory_rounded
-                          : Icons.two_wheeler_rounded,
+                    leading: const Icon(
+                      Icons.two_wheeler_rounded,
                       color: AppColors.accent,
                     ),
                     title: Text(v.name),
                     subtitle: Text('${v.rssi} dBm · ${v.signalBars}/4 bars'),
-                    trailing: status.isConnected
-                        ? TextButton(
-                            onPressed: () =>
-                                ref.read(vehicleLinkProvider).disconnect(),
-                            child: const Text('Disconnect'),
-                          )
-                        : FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(96, 40),
-                            ),
-                            onPressed: status == LinkStatus.connecting ||
-                                    status == LinkStatus.negotiating
-                                ? null
-                                : () => _connectTo(context, ref, v),
-                            child: const Text('Connect'),
-                          ),
+                    trailing: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(96, 40),
+                      ),
+                      onPressed: () => _connectTo(context, ref, v),
+                      child: const Text('Connect'),
+                    ),
                   ),
                 ),
               ),
@@ -280,8 +306,7 @@ class _Hint extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: AppSpacing.brLg,
-        border: Border.all(color: AppColors.surfaceLine),
+        borderRadius: AppSpacing.brXl,
       ),
       child: Text(
         text,

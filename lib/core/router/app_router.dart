@@ -13,6 +13,7 @@ import '../../features/rides/rides_screen.dart';
 import '../../features/settings/bike_log_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/splash/splash_screen.dart';
+import '../../features/tour/tour_screen.dart';
 import 'nav_scaffold.dart';
 
 final appRouter = GoRouter(
@@ -21,6 +22,11 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/splash',
       builder: (_, __) => const SplashScreen(),
+    ),
+    GoRoute(
+      path: '/tour',
+      builder: (_, state) =>
+          TourScreen(initialPage: state.extra as int? ?? 0),
     ),
     GoRoute(
       path: '/connect',

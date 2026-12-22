@@ -33,10 +33,9 @@ class StatTile extends StatelessWidget {
     final c = accent ?? AppColors.accent;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 14, 10, 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E0E0E),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
         borderRadius: AppSpacing.brLg,
-        border: Border.all(color: AppColors.surfaceLine),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -44,7 +43,7 @@ class StatTile extends StatelessWidget {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 16, color: AppColors.textHigh),
+                Icon(icon, size: 16, color: AppColors.textMid),
                 const SizedBox(width: 6),
               ],
               Expanded(
@@ -52,11 +51,9 @@ class StatTile extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    label.toUpperCase(),
+                    label,
                     maxLines: 1,
-                    style: AppTypography.readout(AppColors.textMid, size: 12)
-                        .copyWith(
-                            fontWeight: FontWeight.w600, letterSpacing: 0.3),
+                    style: Theme.of(context).textTheme.labelSmall,
                   ),
                 ),
               ),
@@ -68,25 +65,23 @@ class StatTile extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Flexible(
-                child: Text(
-                  value,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                  style: AppTypography.readout(AppColors.textHigh,
-                          size: valueSize)
-                      .copyWith(
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.w800),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomLeft,
+                  child: Text(
+                    value,
+                    style: AppTypography.figure(
+                      AppColors.textHigh,
+                      size: valueSize,
+                    ),
+                  ),
                 ),
               ),
               if (unit != null) ...[
                 const SizedBox(width: 4),
                 Text(
                   unit!,
-                  style: AppTypography.readout(AppColors.textHigh, size: 15)
-                      .copyWith(
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.w600),
+                  style: AppTypography.readout(AppColors.textMid, size: 13),
                 ),
               ],
             ],
