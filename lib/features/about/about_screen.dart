@@ -20,7 +20,7 @@ class AboutScreen extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Center(child: Text('XSR Connect', style: t.headlineMedium)),
           Center(
-            child: Text('Version 0.2.0 · personal build', style: t.bodyMedium),
+            child: Text('Version 0.3.0 · personal build', style: t.bodyMedium),
           ),
           const SizedBox(height: AppSpacing.xl),
           Card(

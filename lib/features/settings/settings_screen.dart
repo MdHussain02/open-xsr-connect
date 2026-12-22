@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../ble/telemetry.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../phone/background_link.dart';
 import '../../phone/phone_forwarder.dart';
 import '../../state/providers.dart';
 
@@ -43,6 +44,20 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => context.push('/connect'),
                 ),
                 const Divider(),
+                if (BackgroundLink.instance.supported) ...[
+                  ListTile(
+                    leading: const Icon(Icons.bolt_rounded),
+                    title: const Text('Connect automatically'),
+                    subtitle: Text(
+                      ref.watch(autoConnectProvider)
+                          ? 'On, even with the app closed'
+                          : 'Off',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/auto-connect'),
+                  ),
+                  const Divider(),
+                ],
                 ListTile(
                   leading: const Icon(Icons.notifications_active_rounded),
                   title: const Text('Meter notifications'),
@@ -77,7 +92,7 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.info_outline_rounded),
                   title: const Text('About XSR Connect'),
-                  subtitle: const Text('v0.2.0 · compatibility & privacy'),
+                  subtitle: const Text('v0.3.0 · compatibility & privacy'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push('/about'),
                 ),

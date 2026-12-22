@@ -10,6 +10,7 @@ import '../../features/map/map_screen.dart';
 import '../../features/notifications/meter_notifications_screen.dart';
 import '../../features/rides/ride_detail_screen.dart';
 import '../../features/rides/rides_screen.dart';
+import '../../features/settings/auto_connect_screen.dart';
 import '../../features/settings/bike_log_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/splash/splash_screen.dart';
@@ -43,6 +44,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/fuel',
       builder: (_, __) => const FuelScreen(),
+    ),
+    GoRoute(
+      path: '/auto-connect',
+      builder: (_, __) => const AutoConnectScreen(),
     ),
     GoRoute(
       path: '/bike-log',

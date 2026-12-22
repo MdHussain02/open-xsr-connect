@@ -11,6 +11,7 @@ Open-XSR-Connect is an independent, local-first Flutter app (Android/iOS) for Ya
 
 ## Features
 - BLE scan/connect and pairing via under-seat QR code or manual CCU ID + pairing key
+- Connects by itself when the bike is near, even with the app closed, and opens the dashboard (Android)
 - Live dashboard (RPM, coolant, intake air, odometer) and GPS-based ride recording with local history
 - Map with place search, routes, turn-by-turn guidance with voice, and a parked-bike finder
 - Petrol cost per day, week, month and year, and an approximate cost for each planned trip
@@ -21,6 +22,7 @@ Open-XSR-Connect is an independent, local-first Flutter app (Android/iOS) for Ya
 ## Status
 - Decoded on an XSR155: RPM and odometer (confirmed), coolant and intake air temperature (offset assumed), speed (unconfirmed), fuel injection (scale estimated).
 - Not found: fuel level, gear, battery voltage. Fuel left is therefore an estimate, not a reading from the bike.
+- Connecting with the app closed was tested on a phone with a simulated bike, not with a real one yet.
 - Turn-by-turn guidance has not been tested on a moving bike yet.
 
 ## Online services
@@ -48,3 +50,5 @@ flutter run
 ```
 
 On the first launch the app tour shows how to connect. Turn the ignition on, open **Connect** and scan the QR label on the device under the seat, or enter the CCU ID and pairing key by hand.
+
+To have the app connect while it is closed, open **Settings**, then **Connect automatically**, and allow what it lists. Android shows a small notification while the app waits for the bike.

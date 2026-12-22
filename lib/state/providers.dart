@@ -10,8 +10,10 @@ import 'package:uuid/uuid.dart';
 import '../ble/reactive_ble_vehicle_link.dart';
 import '../ble/telemetry.dart';
 import '../ble/vehicle_link.dart';
+import '../core/router/app_router.dart';
 import '../data/ride.dart';
 import '../data/ride_repository.dart';
+import '../phone/background_link.dart';
 import '../phone/pairing_store.dart';
 
 // ---------------------------------------------------------------------------
@@ -112,8 +114,19 @@ class VehicleLinkController extends StateNotifier<VehicleLink> {
 
 /// On launch, quietly reconnects to the bike saved from its label — only if
 /// Bluetooth permission was already granted (never prompts at start-up).
+/// Also starts waiting for the bike in the background.
 final autoReconnectProvider = FutureProvider<String?>((ref) async {
   final ccuid = await PairingStore.bikeCcuid();
+  final link = ref.read(vehicleLinkProvider);
+  final woke = await BackgroundLink.instance.start(
+    link: link,
+    ccuid: ccuid,
+    showDashboard: () => appRouter.go('/dashboard'),
+  );
+  if (woke != null) {
+    await link.connect(woke);
+    return woke.name;
+  }
   if (ccuid == null) return null;
   if (!await Permission.bluetoothConnect.isGranted ||
       !await Permission.bluetoothScan.isGranted) {

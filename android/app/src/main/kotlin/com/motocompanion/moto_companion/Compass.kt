@@ -1,10 +1,12 @@
 package com.motocompanion.moto_companion
 
-import android.app.Activity
+import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.Surface
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -14,8 +16,9 @@ import kotlin.math.atan2
  * EventChannel `xsr/compass`: the direction the phone points, in degrees
  * clockwise from north. Works lying flat, standing in a mount, and sideways.
  */
-class Compass(private val activity: Activity) : EventChannel.StreamHandler, SensorEventListener {
-    private val sensors = activity.getSystemService(SensorManager::class.java)
+class Compass(context: Context) : EventChannel.StreamHandler, SensorEventListener {
+    private val sensors = context.getSystemService(SensorManager::class.java)
+    private val displays = context.getSystemService(DisplayManager::class.java)
     private var sink: EventChannel.EventSink? = null
     private val m = FloatArray(9)
 
@@ -40,8 +43,7 @@ class Compass(private val activity: Activity) : EventChannel.StreamHandler, Sens
     override fun onSensorChanged(e: SensorEvent) {
         SensorManager.getRotationMatrixFromVector(m, e.values)
         // The phone axis that points up on the screen, as it is turned now.
-        @Suppress("DEPRECATION")
-        val (axis, sign) = when (activity.windowManager.defaultDisplay.rotation) {
+        val (axis, sign) = when (displays.getDisplay(Display.DEFAULT_DISPLAY)?.rotation) {
             Surface.ROTATION_90 -> 0 to 1f
             Surface.ROTATION_180 -> 1 to -1f
             Surface.ROTATION_270 -> 0 to -1f

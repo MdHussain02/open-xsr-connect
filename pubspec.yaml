@@ -1,7 +1,7 @@
 name: moto_companion
 description: "Open companion app for connected motorcycles — BLE, local-first."
 publish_to: "none"
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
