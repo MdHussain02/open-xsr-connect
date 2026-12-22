@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../ble/auto_logger.dart';
 import '../../ble/ble_log.dart';
 import '../../ble/telemetry.dart';
 import '../../ble/telemetry_map.dart';
@@ -30,17 +31,7 @@ class BikeLogScreen extends ConsumerStatefulWidget {
 
 class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
   final log = BleLog.instance;
-
-  static const _markers = [
-    'Ignition on',
-    'Engine idle',
-    'Rev 3000',
-    'Rev 6000',
-    'Rev 9000',
-    'Riding',
-    'Stopped',
-    'Engine off',
-  ];
+  final saver = AutoLogger.instance;
 
   final store = TelemetryMapStore.instance;
 
@@ -48,18 +39,20 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
   void initState() {
     super.initState();
     log.addListener(_changed);
+    saver.addListener(_changed);
     store.addListener(_changed);
   }
 
   @override
   void dispose() {
     log.removeListener(_changed);
+    saver.removeListener(_changed);
     store.removeListener(_changed);
     super.dispose();
   }
 
   Future<void> _editMap() async {
-    final ctl = TextEditingController(text: store.json ?? '');
+    final ctl = TextEditingController(text: store.json);
     final err = ValueNotifier<String?>(null);
     await showDialog<void>(
       context: context,
@@ -102,13 +95,13 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
           ),
         ),
         actions: [
-          if (store.map != null)
+          if (store.custom)
             TextButton(
               onPressed: () {
                 store.clear();
                 Navigator.pop(context);
               },
-              child: const Text('Remove map'),
+              child: const Text('Use built-in map'),
             ),
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -135,6 +128,14 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
     );
   }
 
+  String get _saving {
+    if (saver.error != null) return 'Not saved: ${saver.error}';
+    final f = saver.fileName;
+    return f == null
+        ? 'Starts by itself when the bike connects'
+        : 'Saved in ${AutoLogger.folder}/$f';
+  }
+
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -157,7 +158,7 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
     final label = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Add a marker'),
+        title: const Text('Add a note'),
         content: TextField(
           controller: ctl,
           autofocus: true,
@@ -196,35 +197,6 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
     ));
   }
 
-  Future<void> _export() async {
-    final f = await log.export();
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Log saved'),
-        content: SelectableText(
-          '${log.entries.length} lines saved to\n\n${f.path}\n\n'
-          'Connect the phone to your computer and it can be copied from '
-          "the app's folder.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: f.path));
-              Navigator.pop(context);
-            },
-            child: const Text('Copy path'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final status =
@@ -243,11 +215,6 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
               tooltip: 'Share log (WhatsApp, email…)',
               onPressed: log.entries.isEmpty ? null : _share,
               icon: const Icon(Icons.share_rounded),
-            ),
-            IconButton(
-              tooltip: 'Save log to a file',
-              onPressed: log.entries.isEmpty ? null : _export,
-              icon: const Icon(Icons.save_alt_rounded),
             ),
             IconButton(
               tooltip: 'Clear',
@@ -273,10 +240,10 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
               ),
               child: Card(
                 child: SwitchListTile(
-                  title: const Text('Record'),
+                  title: const Text('Recording'),
                   subtitle: Text(
                     '${status.isConnected ? 'Bike connected' : 'Bike not connected'}'
-                    ' · ${log.entries.length} lines',
+                    ' · ${log.entries.length} lines\n$_saving',
                   ),
                   value: log.recording,
                   onChanged: log.setRecording,
@@ -303,35 +270,20 @@ class _BikeLogScreenState extends ConsumerState<BikeLogScreen> {
                   leading: const Icon(Icons.translate_rounded),
                   title: const Text('Decoding map'),
                   subtitle: Text(
-                    store.map == null
-                        ? 'None yet: live values are not decoded'
-                        : '${store.map!.items.length} items · '
-                              '${_live(ref.watch(telemetryProvider).value)}',
+                    '${store.custom ? 'Custom' : 'Built-in XSR155'} · '
+                    '${_live(ref.watch(telemetryProvider).value)}',
                   ),
                   trailing: const Icon(Icons.edit_rounded),
                   onTap: _editMap,
                 ),
               ),
             ),
-            SizedBox(
-              height: 52,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.sm,
-                ),
-                children: [
-                  for (final m in _markers) ...[
-                    ActionChip(label: Text(m), onPressed: () => _mark(m)),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
-                  ActionChip(
-                    avatar: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Custom'),
-                    onPressed: _customMark,
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: ActionChip(
+                avatar: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add a note'),
+                onPressed: _customMark,
               ),
             ),
             Expanded(
@@ -389,9 +341,8 @@ class _Empty extends StatelessWidget {
         child: Text(
           connected
               ? 'Nothing received from the bike yet.'
-              : 'Connect to your bike, switch Record on, then start the '
-                    'engine. Tap a marker whenever you change what the bike '
-                    'is doing (idle, revving, riding) and save the log.',
+              : 'Connect to your bike. Recording, saving and markers '
+                    '(engine, revs, riding) all happen by themselves.',
           textAlign: TextAlign.center,
           style: t.bodyMedium,
         ),

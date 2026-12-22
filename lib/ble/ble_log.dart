@@ -19,6 +19,36 @@ class BleLogEntry {
   String get hex => bytes
       .map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase())
       .join(' ');
+
+  /// The entry as a line of a log file.
+  String get line {
+    final d = switch (dir) {
+      BleDir.inbound => 'IN',
+      BleDir.outbound => 'OUT',
+      BleDir.event => 'EVT',
+      BleDir.marker => 'MARK',
+    };
+    return '${time.toIso8601String()}\t$d\t${note ?? _safeHex}';
+  }
+
+  /// [hex] without the owner's secrets, since log files get shared: the
+  /// authentication frame (pairing key) is left out and the VIN is zeroed.
+  String get _safeHex {
+    if (bytes.isEmpty) return hex;
+    if (dir == BleDir.outbound && bytes[0] == 0xAA) return 'AA (auth, hidden)';
+    if (dir == BleDir.inbound && bytes[0] == 0x5B) {
+      final f = Uint8List.fromList(bytes);
+      for (var i = 2; i + 3 <= f.length; i += 3 + f[i + 2]) {
+        if (f[i] == 0xF1 && f[i + 1] == 0x90) {
+          final end = (i + 3 + f[i + 2]).clamp(0, f.length);
+          f.fillRange(i + 3, end, 0);
+        }
+      }
+      f[f.length - 1] = MotoConCodec.checksum(f.sublist(0, f.length - 1));
+      return BleLogEntry(time, dir, f).hex;
+    }
+    return hex;
+  }
 }
 
 /// What the live view shows for one kind of inbound frame.
@@ -59,8 +89,8 @@ class BleFrameStat {
 
 /// Records BLE traffic with the bike so the telemetry can be decoded.
 ///
-/// In memory only, capped at [maxEntries]; [export] writes a text file.
-/// Recording is off until switched on from the Bike data log screen.
+/// In memory, capped at [maxEntries]; `AutoLogger` switches it on when the
+/// bike connects and saves the lines to a file. [export] writes a copy.
 class BleLog extends ChangeNotifier {
   BleLog._();
   static final BleLog instance = BleLog._();
@@ -70,6 +100,9 @@ class BleLog extends ChangeNotifier {
   final List<BleLogEntry> entries = [];
   final Map<String, BleFrameStat> stats = {};
   bool recording = false;
+
+  /// Receives each new entry as a file line.
+  void Function(String line)? onLine;
   bool _dirty = false;
   Timer? _tick;
 
@@ -124,6 +157,7 @@ class BleLog extends ChangeNotifier {
     }
     final e = BleLogEntry(DateTime.now(), dir, Uint8List.fromList(data), note);
     entries.add(e);
+    onLine?.call(e.line);
     if (entries.length > maxEntries) {
       entries.removeRange(0, entries.length - maxEntries);
     }
@@ -166,16 +200,7 @@ class BleLog extends ChangeNotifier {
       ..writeln('# XSR Connect bike data log $ts')
       ..writeln('# time\tdir\tbytes / note');
     for (final e in entries) {
-      final d = switch (e.dir) {
-        BleDir.inbound => 'IN',
-        BleDir.outbound => 'OUT',
-        BleDir.event => 'EVT',
-        BleDir.marker => 'MARK',
-      };
-      b.writeln(
-        '${e.time.toIso8601String()}\t$d\t'
-        '${e.note ?? e.hex}',
-      );
+      b.writeln(e.line);
     }
     await f.writeAsString(b.toString());
     return f;

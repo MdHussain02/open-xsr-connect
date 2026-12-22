@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 
+import 'auto_logger.dart';
+import 'bike_bond.dart';
 import 'ble_constants.dart';
 import 'ble_log.dart';
 import 'motocon_codec.dart';
@@ -66,6 +68,16 @@ class ReactiveBleVehicleLink implements VehicleLink {
   String? _connectedName;
   VehicleTelemetry _last = VehicleTelemetry.zero;
 
+  /// Odometer at the first reading, for the trip since the app connected.
+  double? _tripStartKm;
+
+  /// The bike to stay connected to; null once the user disconnects.
+  DiscoveredVehicle? _wanted;
+  Timer? _retry;
+  int _failedTries = 0;
+  bool _askedToPair = false; // once per connect(), not on every retry
+  static const _maxFailedTries = 5;
+
   @override
   Stream<LinkStatus> get status => _statusCtrl.stream;
   @override
@@ -87,6 +99,7 @@ class ReactiveBleVehicleLink implements VehicleLink {
   @override
   Stream<List<DiscoveredVehicle>> scan() {
     final controller = StreamController<List<DiscoveredVehicle>>();
+    _stopRetrying();
     _found.clear();
     _setStatus(LinkStatus.scanning);
 
@@ -123,7 +136,25 @@ class ReactiveBleVehicleLink implements VehicleLink {
 
   @override
   Future<void> connect(DiscoveredVehicle vehicle) async {
+    _stopRetrying();
+    _failedTries = 0;
+    _askedToPair = false;
+    _wanted = vehicle;
+    await _open(vehicle);
+  }
+
+  void _stopRetrying() {
+    _retry?.cancel();
+    _retry = null;
+    _wanted = null;
+  }
+
+  Future<void> _open(DiscoveredVehicle vehicle) async {
     await _scanSub?.cancel();
+    await _notifySub?.cancel();
+    _notifySub = null;
+    await _connSub?.cancel();
+    _connSub = null;
     _setStatus(LinkStatus.connecting);
     _connectedId = vehicle.id;
     _connectedName = vehicle.name;
@@ -131,6 +162,14 @@ class ReactiveBleVehicleLink implements VehicleLink {
     _gen = MotoConCodec.generationOf(_ccuid);
     _meter = MeterPhoneState(_gen);
     _authed = false;
+
+    if (!_askedToPair) {
+      _askedToPair = true;
+      final bond = await BikeBond.ensure(vehicle.id);
+      BleLog.instance.event('pairing: $bond');
+    }
+    // The user may have disconnected or picked another bike meanwhile.
+    if (!identical(_wanted, vehicle)) return;
 
     _connSub = _ble
         .connectToDevice(
@@ -141,19 +180,54 @@ class ReactiveBleVehicleLink implements VehicleLink {
       switch (update.connectionState) {
         case DeviceConnectionState.connected:
           BleLog.instance.event('connected ${vehicle.name}');
+          AutoLogger.instance.connected();
           await _onConnected(vehicle.id);
         case DeviceConnectionState.disconnected:
-          BleLog.instance.event('disconnected');
-          _authed = false;
-          _stopPeriodic();
-          _setStatus(LinkStatus.disconnected);
+          final why = update.failure?.message;
+          BleLog.instance.event(
+            why == null || why.isEmpty ? 'disconnected' : 'disconnected: $why',
+          );
+          _onDropped();
         default:
           break;
       }
-    }, onError: (Object _) => _setStatus(LinkStatus.error));
+    }, onError: (Object e) {
+      BleLog.instance.event('connection error: $e');
+      _onDropped();
+    });
+  }
+
+  /// The link went down without the user asking: clear the live values and
+  /// try again shortly. Gives up after [_maxFailedTries] tries in a row that
+  /// never connected (bike switched off or out of range).
+  void _onDropped() {
+    AutoLogger.instance.dropped();
+    _authed = false;
+    _stopPeriodic();
+    _clearLive();
+    _setStatus(LinkStatus.disconnected);
+    final v = _wanted;
+    if (v == null || _failedTries >= _maxFailedTries) return;
+    _failedTries++;
+    _retry?.cancel();
+    _retry = Timer(const Duration(seconds: 2), () {
+      if (identical(_wanted, v)) _open(v);
+    });
+  }
+
+  /// Without this the dashboard would keep showing the last rpm and speed.
+  void _clearLive() {
+    _last = _last.copyWith(
+      speedKmh: 0,
+      rpm: 0,
+      engineOn: false,
+      fuelRateLph: _last.fuelRateLph == null ? null : 0,
+    );
+    if (!_telemetryCtrl.isClosed) _telemetryCtrl.add(_last);
   }
 
   Future<void> _onConnected(String id) async {
+    _failedTries = 0;
     _setStatus(LinkStatus.negotiating);
     try {
       _mtu = await _ble.requestMtu(deviceId: id, mtu: BleConstants.requestedMtu);
@@ -174,13 +248,20 @@ class ReactiveBleVehicleLink implements VehicleLink {
       // log: SCCU2 0x6A common / 0x6B local / 0x6C CAN, SCCU1 0x5B / 0x55
       // / 0x56 (the XSR155 is SCCU1).
       if (data.isNotEmpty && TelemetryMap.dataStarts.contains(data[0])) {
-        final map = TelemetryMapStore.instance.map;
-        if (map != null) {
-          final v = map.decode(data);
-          if (v.isNotEmpty) {
-            _last = TelemetryKeys.apply(_last, v);
-            if (!_telemetryCtrl.isClosed) _telemetryCtrl.add(_last);
+        final v = TelemetryMapStore.instance.map.decode(data);
+        if (v.isNotEmpty) {
+          _last = TelemetryKeys.apply(_last, v);
+          if (v.containsKey(TelemetryKeys.odoKm)) {
+            final start = _tripStartKm ??= _last.odometerKm;
+            _last = _last.copyWith(tripKm: _last.odometerKm - start);
           }
+          if (v.containsKey(TelemetryKeys.engineRpm)) {
+            AutoLogger.instance.reading(
+              rpm: _last.rpm,
+              speedKmh: _last.speedKmh,
+            );
+          }
+          if (!_telemetryCtrl.isClosed) _telemetryCtrl.add(_last);
         }
         return;
       }
@@ -288,8 +369,11 @@ class ReactiveBleVehicleLink implements VehicleLink {
 
   @override
   Future<void> disconnect() async {
+    _stopRetrying();
+    AutoLogger.instance.dropped();
     _authed = false;
     _stopPeriodic();
+    _clearLive();
     await _notifySub?.cancel();
     await _connSub?.cancel();
     _notifySub = null;
@@ -301,6 +385,8 @@ class ReactiveBleVehicleLink implements VehicleLink {
 
   @override
   void dispose() {
+    _stopRetrying();
+    AutoLogger.instance.dropped();
     _stopPeriodic();
     _scanSub?.cancel();
     _notifySub?.cancel();

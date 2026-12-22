@@ -74,10 +74,10 @@ class DashboardScreen extends ConsumerWidget {
               row(108, [
                 StatTile(
                   label: 'Fuel',
-                  value: tele.fuelPercent.round().toString(),
+                  value: tele.fuelPercent?.round().toString() ?? '–',
                   unit: '%',
                   icon: Icons.local_gas_station_rounded,
-                  fill: tele.fuelPercent / 100,
+                  fill: (tele.fuelPercent ?? 0) / 100,
                 ),
                 StatTile(
                   label: 'Coolant',
@@ -88,10 +88,10 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 StatTile(
                   label: 'Battery',
-                  value: tele.batteryVolts.toStringAsFixed(1),
+                  value: tele.batteryVolts?.toStringAsFixed(1) ?? '–',
                   unit: 'V',
                   icon: Icons.battery_charging_full_rounded,
-                  fill: ((tele.batteryVolts - 11) / (14.4 - 11)).clamp(0, 1),
+                  fill: (((tele.batteryVolts ?? 11) - 11) / (14.4 - 11)).clamp(0, 1),
                 ),
               ]),
               const SizedBox(height: _gap),
@@ -111,7 +111,7 @@ class DashboardScreen extends ConsumerWidget {
                   valueSize: 28,
                 ),
                 StatTile(
-                  label: 'Ambient',
+                  label: 'Air temp',
                   value: tele.ambientTempC.round().toString(),
                   unit: '°C',
                   icon: Icons.wb_sunny_outlined,

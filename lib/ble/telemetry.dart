@@ -55,13 +55,13 @@ class VehicleTelemetry {
   const VehicleTelemetry({
     this.speedKmh = 0,
     this.rpm = 0,
-    this.gear = 0, // 0 = neutral
-    this.fuelPercent = 0,
+    this.gear,
+    this.fuelPercent,
     this.coolantTempC = 0,
     this.ambientTempC = 0,
     this.odometerKm = 0,
     this.tripKm = 0,
-    this.batteryVolts = 0,
+    this.batteryVolts,
     this.engineOn = false,
     this.throttleDeg,
     this.fuelRateLph,
@@ -70,13 +70,19 @@ class VehicleTelemetry {
 
   final double speedKmh;
   final int rpm;
-  final int gear;
-  final double fuelPercent; // 0..100
+
+  /// 0 = neutral; null if the bike doesn't report it.
+  final int? gear;
+
+  /// 0..100; null if the bike doesn't report it.
+  final double? fuelPercent;
   final double coolantTempC;
   final double ambientTempC;
   final double odometerKm;
   final double tripKm;
-  final double batteryVolts;
+
+  /// Null if the bike doesn't report it.
+  final double? batteryVolts;
   final bool engineOn;
 
   /// Throttle opening angle in degrees (0 = closed), if the bike reports it.
@@ -86,7 +92,11 @@ class VehicleTelemetry {
   final double? fuelRateLph;
   final DateTime? at;
 
-  String get gearLabel => gear == 0 ? 'N' : '$gear';
+  String get gearLabel => switch (gear) {
+    null => '–',
+    0 => 'N',
+    final g => '$g',
+  };
 
   static const VehicleTelemetry zero = VehicleTelemetry();
 

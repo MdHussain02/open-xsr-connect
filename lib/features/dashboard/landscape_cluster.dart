@@ -228,8 +228,10 @@ class _CentreStack extends StatelessWidget {
             SizedBox(height: h * 0.05),
             _Bar(
               icon: Icons.local_gas_station_rounded,
-              fraction: tele.fuelPercent / 100,
-              text: '${tele.fuelPercent.round()}%',
+              fraction: (tele.fuelPercent ?? 0) / 100,
+              text: tele.fuelPercent == null
+                  ? '–'
+                  : '${tele.fuelPercent!.round()}%',
               height: h,
             ),
             SizedBox(height: h * 0.025),
@@ -247,7 +249,7 @@ class _CentreStack extends StatelessWidget {
             ),
             SizedBox(height: h * 0.012),
             Text(
-              '${tele.ambientTempC.round()}°C   ${tele.batteryVolts.toStringAsFixed(1)} V',
+              '${tele.ambientTempC.round()}°C   ${tele.batteryVolts?.toStringAsFixed(1) ?? '–'} V',
               style: small(h * 0.04),
             ),
           ],

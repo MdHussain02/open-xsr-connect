@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motocon_codec.dart';
 import 'telemetry.dart';
+import 'xsr155_map.dart';
 
 /// One mapping item, in the same shape as Yamaha's per-model mapping file
 /// (`FormatVersion` 2, see yamaha-re/TELEMETRY_PROTOCOL.md §2).
@@ -230,15 +231,21 @@ class TelemetryKeys {
   }
 }
 
-/// The decoding map in use, kept in SharedPreferences.
+/// The decoding map in use: the built-in XSR155 map unless the user saved
+/// their own (kept in SharedPreferences).
 class TelemetryMapStore extends ChangeNotifier {
   TelemetryMapStore._();
   static final TelemetryMapStore instance = TelemetryMapStore._();
 
   static const _key = 'telemetry_map_json';
 
-  TelemetryMap? map;
-  String? json;
+  static final TelemetryMap _builtIn = TelemetryMap.parse(xsr155MapJson);
+
+  TelemetryMap map = _builtIn;
+  String json = xsr155MapJson;
+
+  /// True when the user saved their own map.
+  bool custom = false;
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -247,8 +254,9 @@ class TelemetryMapStore extends ChangeNotifier {
     try {
       map = TelemetryMap.parse(s);
       json = s;
+      custom = true;
     } catch (_) {
-      map = null;
+      _useBuiltIn();
     }
     notifyListeners();
   }
@@ -260,15 +268,23 @@ class TelemetryMapStore extends ChangeNotifier {
     await p.setString(_key, s);
     map = m;
     json = s;
+    custom = true;
     notifyListeners();
     return m.items.length;
   }
 
+  void _useBuiltIn() {
+    map = _builtIn;
+    json = xsr155MapJson;
+    custom = false;
+  }
+
+  /// Goes back to the built-in map.
+
   Future<void> clear() async {
     final p = await SharedPreferences.getInstance();
     await p.remove(_key);
-    map = null;
-    json = null;
+    _useBuiltIn();
     notifyListeners();
   }
 }
