@@ -105,7 +105,7 @@ class ReactiveBleVehicleLink implements VehicleLink {
 
     // The stock app finds bikes by their advertised name (YCCU_<ccuid>),
     // so don't rely on the service UUID being in the advertisement.
-    _scanSub = _ble.scanForDevices(
+    final sub = _scanSub = _ble.scanForDevices(
       withServices: const [],
       scanMode: ScanMode.lowLatency,
     ).listen(
@@ -128,7 +128,8 @@ class ReactiveBleVehicleLink implements VehicleLink {
     );
 
     controller.onCancel = () {
-      _scanSub?.cancel();
+      sub.cancel();
+      if (!identical(_scanSub, sub)) return; // a newer search took over
       if (_status == LinkStatus.scanning) _setStatus(LinkStatus.disconnected);
     };
     return controller.stream;
@@ -209,6 +210,7 @@ class ReactiveBleVehicleLink implements VehicleLink {
     final v = _wanted;
     if (v == null || _failedTries >= _maxFailedTries) return;
     _failedTries++;
+    _setStatus(LinkStatus.connecting);
     _retry?.cancel();
     _retry = Timer(const Duration(seconds: 2), () {
       if (identical(_wanted, v)) _open(v);

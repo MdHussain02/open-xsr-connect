@@ -15,7 +15,6 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status =
         ref.watch(linkStatusProvider).value ?? LinkStatus.disconnected;
-    final kind = ref.watch(vehicleLinkProvider.notifier).kind;
     final fwd = ref.watch(phoneForwarderProvider);
 
     return Scaffold(
@@ -32,11 +31,7 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.link_rounded),
                   title: const Text('Connection'),
-                  subtitle: Text(
-                    kind == LinkKind.simulator
-                        ? 'Simulator'
-                        : 'Bluetooth (my bike)',
-                  ),
+                  subtitle: const Text('Find and connect your bike'),
                   trailing: Text(
                     status.isConnected ? 'Connected' : 'Offline',
                     style: TextStyle(
@@ -72,9 +67,17 @@ class SettingsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 ListTile(
+                  leading: const Icon(Icons.explore_outlined),
+                  title: const Text('App tour'),
+                  subtitle: const Text('How to connect and what the app does'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/tour'),
+                ),
+                const Divider(),
+                ListTile(
                   leading: const Icon(Icons.info_outline_rounded),
                   title: const Text('About XSR Connect'),
-                  subtitle: const Text('v0.1.0 · compatibility & privacy'),
+                  subtitle: const Text('v0.2.0 · compatibility & privacy'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push('/about'),
                 ),
@@ -83,7 +86,9 @@ class SettingsScreen extends ConsumerWidget {
                   leading: const Icon(Icons.shield_outlined),
                   title: const Text('Privacy'),
                   subtitle: const Text(
-                    'All ride data stays on this device. No account, no cloud.',
+                    'Rides stay on this device. Map searches and directions '
+                    'use OpenStreetMap\'s online services. Petrol prices come '
+                    'from a public price service.',
                   ),
                   onTap: () {},
                 ),
@@ -139,7 +144,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
     child: Text(
-      text.toUpperCase(),
+      text,
       style: Theme.of(context).textTheme.labelSmall,
     ),
   );

@@ -60,7 +60,7 @@ class _Summary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('$count', style: t.displayMedium),
-                  Text('RIDES', style: t.labelSmall),
+                  Text('Rides', style: t.labelSmall),
                 ],
               ),
             ),
@@ -71,7 +71,7 @@ class _Summary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(totalKm.toStringAsFixed(0), style: t.displayMedium),
-                  Text('TOTAL KM', style: t.labelSmall),
+                  Text('Total km', style: t.labelSmall),
                 ],
               ),
             ),
@@ -93,7 +93,7 @@ class _RideCard extends StatelessWidget {
     final mins = ride.duration.inMinutes;
     return Card(
       child: InkWell(
-        borderRadius: AppSpacing.brLg,
+        borderRadius: AppSpacing.brXl,
         onTap: () => context.push('/rides/detail', extra: ride),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -125,7 +125,7 @@ class _RideCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text('$mins min', style: t.labelLarge),
-                  Text('max ${ride.maxSpeedKmh.round()}', style: t.labelSmall),
+                  Text('Top ${ride.maxSpeedKmh.round()} km/h', style: t.labelSmall),
                 ],
               ),
             ],

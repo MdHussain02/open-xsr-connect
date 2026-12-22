@@ -13,7 +13,6 @@ import '../ble/vehicle_link.dart';
 import '../data/ride.dart';
 import '../data/ride_repository.dart';
 import '../phone/pairing_store.dart';
-import '../simulator/simulated_vehicle_link.dart';
 
 // ---------------------------------------------------------------------------
 // Database / rides
@@ -33,47 +32,34 @@ final ridesProvider = StreamProvider<List<Ride>>(
 );
 
 // ---------------------------------------------------------------------------
-// Vehicle link (simulator <-> real BLE, swappable at runtime)
+// Vehicle link
 // ---------------------------------------------------------------------------
-
-enum LinkKind { simulator, real }
 
 enum MeterAuth { unknown, accepted, refused }
 
 class VehicleLinkController extends StateNotifier<VehicleLink> {
-  VehicleLinkController() : super(SimulatedVehicleLink());
-
-  LinkKind kind = LinkKind.simulator;
-
-  void _swap(VehicleLink next, LinkKind k) {
-    meterAuth = MeterAuth.unknown;
-    final old = state;
-    old.disconnect();
-    old.dispose();
-    kind = k;
-    state = next;
+  factory VehicleLinkController() {
+    late final VehicleLinkController c;
+    return c = VehicleLinkController._(
+      ReactiveBleVehicleLink(
+        credentials: PairingStore.load,
+        onAuthResult: (ccuid, ok) {
+          c.meterAuth = ok ? MeterAuth.accepted : MeterAuth.refused;
+          if (ok) PairingStore.markBonded(ccuid);
+        },
+      ),
+    );
   }
 
-  void useSimulator() => _swap(SimulatedVehicleLink(), LinkKind.simulator);
-  void useRealBle() => _swap(
-        ReactiveBleVehicleLink(
-          credentials: PairingStore.load,
-          onAuthResult: (ccuid, ok) {
-            meterAuth = ok ? MeterAuth.accepted : MeterAuth.refused;
-            if (ok) PairingStore.markBonded(ccuid);
-          },
-        ),
-        LinkKind.real,
-      );
+  VehicleLinkController._(super.link);
 
-  /// Switches to Bluetooth and connects to the bike advertising
+  /// Connects to the bike advertising
   /// `YCCU_<ccuid>`. Without a [ccuid], connects when exactly one bike is
   /// in range. Returns the connected bike's name, or null on timeout.
   Future<String?> connectToBike({
     String? ccuid,
     Duration timeout = const Duration(seconds: 20),
   }) async {
-    if (kind != LinkKind.real) useRealBle();
     final link = state;
     if (link.currentStatus == LinkStatus.connected) {
       final name = link.connectedName ?? '';
@@ -156,10 +142,21 @@ final telemetryProvider = StreamProvider<VehicleTelemetry>((ref) {
   return link.telemetry;
 });
 
+/// Passes [search] on and ends it as soon as nobody watches any more.
+/// Riverpod only pauses a stream it was given, which left the search running.
+Stream<T> searchUntilLeft<T>(Ref ref, Stream<T> search) {
+  final out = StreamController<T>();
+  final sub = search.listen(out.add, onError: out.addError, onDone: out.close);
+  ref.onDispose(() {
+    sub.cancel();
+    out.close();
+  });
+  return out.stream;
+}
+
 /// Rolling list of vehicles discovered while scanning.
 final scanProvider = StreamProvider.autoDispose<List<DiscoveredVehicle>>((ref) {
-  final link = ref.watch(vehicleLinkProvider);
-  return link.scan();
+  return searchUntilLeft(ref, ref.watch(vehicleLinkProvider).scan());
 });
 
 // ---------------------------------------------------------------------------

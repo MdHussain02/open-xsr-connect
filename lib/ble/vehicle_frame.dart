@@ -76,7 +76,7 @@ class VehicleFrame {
 /// Attempts to turn a raw TX notification into telemetry.
 ///
 /// The on-wire telemetry layout is NOT yet known, so this returns null rather
-/// than fabricate values. The simulator supplies telemetry directly; once the
+/// than fabricate values. Once the
 /// real layout is mapped, decode it here.
 VehicleTelemetry? tryDecodeTelemetry(List<int> raw, VehicleTelemetry prev) {
   final frame = VehicleFrame.tryParse(raw);

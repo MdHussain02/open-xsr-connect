@@ -4,57 +4,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../ble/telemetry.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../data/ride.dart';
 import '../../state/providers.dart';
+import 'cost_card.dart';
+import 'fuel_cost.dart';
 import 'fuel_stats.dart';
+import 'fuel_tank.dart';
+import 'petrol_price.dart';
+import 'tank_card.dart';
 
-/// XSR155 fuel tank, used for the range estimate.
-const double kTankLitres = 10.4;
-
-/// Fuel price the user entered (null until set), with their currency symbol.
-class FuelPrice {
-  const FuelPrice(this.perLitre, this.symbol);
-  final double? perLitre;
-  final String symbol;
-}
-
-class FuelPriceController extends StateNotifier<FuelPrice> {
-  FuelPriceController() : super(const FuelPrice(null, '₹')) {
-    _load();
-  }
-
-  static const _kPrice = 'fuel_price_per_l';
-  static const _kSymbol = 'fuel_price_symbol';
-
-  Future<void> _load() async {
-    final p = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    state = FuelPrice(p.getDouble(_kPrice), p.getString(_kSymbol) ?? '₹');
-  }
-
-  Future<void> set(double? perLitre, String symbol) async {
-    state = FuelPrice(perLitre, symbol);
-    final p = await SharedPreferences.getInstance();
-    if (perLitre == null) {
-      await p.remove(_kPrice);
-    } else {
-      await p.setDouble(_kPrice, perLitre);
-    }
-    await p.setString(_kSymbol, symbol);
-  }
-}
-
-final fuelPriceProvider = StateNotifierProvider<FuelPriceController, FuelPrice>(
-  (ref) => FuelPriceController(),
-);
-
-enum _Metric { litres, kmPerL }
+enum _Metric { cost, litres, kmPerL }
 
 /// Fuel consumption: fuel used per day / week / month / year with a date
 /// picker, a chart, mileage and more.
@@ -68,7 +31,13 @@ class FuelScreen extends ConsumerStatefulWidget {
 class _FuelScreenState extends ConsumerState<FuelScreen> {
   FuelPeriod _period = FuelPeriod.week;
   DateTime _anchor = DateTime.now();
-  _Metric _metric = _Metric.litres;
+  _Metric _metric = _Metric.cost;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(petrolPriceProvider.notifier).refresh();
+  }
 
   bool get _atLatest => !FuelCalendar.spanOf(
     _period,
@@ -120,8 +89,7 @@ class _FuelScreenState extends ConsumerState<FuelScreen> {
   @override
   Widget build(BuildContext context) {
     final rides = ref.watch(ridesProvider).value ?? const <Ride>[];
-    final tele = ref.watch(telemetryProvider).value;
-    final price = ref.watch(fuelPriceProvider);
+    final costs = ref.watch(fuelCostsProvider);
 
     final span = FuelCalendar.spanOf(_period, _anchor);
     final inPeriod = FuelCalendar.ridesIn(rides, span);
@@ -131,18 +99,22 @@ class _FuelScreenState extends ConsumerState<FuelScreen> {
       FuelCalendar.shift(_period, _anchor, -1),
     );
     final prev = FuelSummary(FuelCalendar.ridesIn(rides, prevSpan));
-    final lifetime = FuelSummary(rides);
     final buckets = FuelCalendar.buckets(_period, _anchor);
     FuelCalendar.fill(buckets, inPeriod);
+    for (final r in inPeriod) {
+      for (final b in buckets) {
+        if (b.span.contains(r.startedAt)) b.cost += costs.of(r) ?? 0;
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Fuel consumption'),
         actions: [
           IconButton(
-            tooltip: 'Fuel price',
-            icon: const Icon(Icons.currency_exchange_rounded),
-            onPressed: () => _editPrice(context, price),
+            tooltip: 'Petrol price and mileage',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: _editPrice,
           ),
         ],
       ),
@@ -174,7 +146,7 @@ class _FuelScreenState extends ConsumerState<FuelScreen> {
               ),
               Expanded(
                 child: InkWell(
-                  borderRadius: AppSpacing.brMd,
+                  borderRadius: AppSpacing.brLg,
                   onTap: _pickDate,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -203,110 +175,73 @@ class _FuelScreenState extends ConsumerState<FuelScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          _Headline(sum: sum, prev: prev, period: _period, price: price),
+          CostCard(
+            costs: costs,
+            rides: rides,
+            period: _period,
+            anchor: _anchor,
+            onPeriod: (p) => setState(() {
+              _period = p;
+              _anchor = DateTime.now();
+            }),
+            onEdit: _editPrice,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const TankCard(),
+          const SizedBox(height: AppSpacing.lg),
+          _Headline(sum: sum, prev: prev, period: _period),
           const SizedBox(height: AppSpacing.lg),
           _ChartCard(
             buckets: buckets,
             metric: _metric,
             onMetric: (m) => setState(() => _metric = m),
-            hasData: sum.hasData,
+            symbol: costs.prices.symbol,
+            hasData: _metric == _Metric.cost
+                ? buckets.any((b) => b.cost > 0)
+                : sum.hasData,
           ),
           const SizedBox(height: AppSpacing.lg),
-          _StatsGrid(sum: sum, price: price),
-          const SizedBox(height: AppSpacing.lg),
-          _RangeCard(tele: tele, lifetime: lifetime),
-          if (sum.fuelRides.isNotEmpty) ...[
+          _StatsGrid(sum: sum, costs: costs),
+          if (inPeriod.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xl),
-            Text('RIDES', style: Theme.of(context).textTheme.labelSmall),
+            Text('Rides', style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(height: AppSpacing.sm),
-            for (final r in sum.fuelRides) _RideRow(ride: r, price: price),
-          ],
-          if (sum.ridesAll > sum.fuelRides.length) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              '${sum.ridesAll - sum.fuelRides.length} ride(s) in this period '
-              'have no fuel data (recorded without the bike connected).',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            for (final r in inPeriod) _RideRow(ride: r, costs: costs),
           ],
         ],
       ),
     );
   }
 
-  Future<void> _editPrice(BuildContext context, FuelPrice price) async {
-    final priceCtl = TextEditingController(
-      text: price.perLitre?.toStringAsFixed(2) ?? '',
-    );
-    final symCtl = TextEditingController(text: price.symbol);
-    final result = await showDialog<(double?, String)>(
+  Future<void> _editPrice() async {
+    final prices = ref.read(petrolPriceProvider);
+    final rides = ref.read(ridesProvider).value ?? const <Ride>[];
+    final c = await showDialog<PriceChoice>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Fuel price'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Used to estimate what your riding costs.'),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              children: [
-                SizedBox(
-                  width: 72,
-                  child: TextField(
-                    controller: symCtl,
-                    decoration: const InputDecoration(labelText: 'Currency'),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: TextField(
-                    controller: priceCtl,
-                    autofocus: true,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Price per litre',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+      builder: (_) => PriceDialog(
+        prices: prices,
+        mileage: Mileage.of(
+          rides,
+          null,
+          pump: ref.read(fuelTankProvider).kmPerL,
         ),
-        actions: [
-          if (price.perLitre != null)
-            TextButton(
-              onPressed: () => Navigator.pop(context, (null, symCtl.text)),
-              child: const Text('Clear'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final v = double.tryParse(priceCtl.text.replaceAll(',', '.'));
-              Navigator.pop(context, (v, symCtl.text));
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
-    if (result != null) {
-      final sym = result.$2.trim().isEmpty ? '₹' : result.$2.trim();
-      await ref.read(fuelPriceProvider.notifier).set(result.$1, sym);
-    }
+    if (c == null || !mounted) return;
+    await ref
+        .read(petrolPriceProvider.notifier)
+        .update(
+          pumpPrice: c.price,
+          symbol: c.symbol,
+          city: c.city,
+          follow: c.follow,
+          kmPerL: c.kmPerL,
+        );
   }
 }
 
 String _fmt(double? v, int digits) =>
     v == null ? '—' : v.toStringAsFixed(digits);
-
-String _money(FuelPrice p, double litres) => p.perLitre == null
-    ? '—'
-    : '${p.symbol}${NumberFormat('#,##0.00').format(litres * p.perLitre!)}';
 
 /// Big numbers for the period: fuel used, mileage, change vs previous.
 class _Headline extends StatelessWidget {
@@ -314,12 +249,10 @@ class _Headline extends StatelessWidget {
     required this.sum,
     required this.prev,
     required this.period,
-    required this.price,
   });
   final FuelSummary sum;
   final FuelSummary prev;
   final FuelPeriod period;
-  final FuelPrice price;
 
   @override
   Widget build(BuildContext context) {
@@ -331,20 +264,13 @@ class _Headline extends StatelessWidget {
           '${pct >= 0 ? '▲' : '▼'} ${pct.abs().toStringAsFixed(0)}% '
           'vs last ${period.label.toLowerCase()}';
     }
-    TextStyle big(double size) => AppTypography.readout(
-      AppColors.textHigh,
-      size: size,
-    ).copyWith(fontStyle: FontStyle.italic, fontWeight: FontWeight.w800);
+    TextStyle big(double size) =>
+        AppTypography.readout(AppColors.textMid, size: size);
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        borderRadius: AppSpacing.brLg,
-        border: Border.all(color: AppColors.surfaceLine),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1A1A1A), Color(0xFF0B0B0B)],
-        ),
+      decoration: const BoxDecoration(
+        borderRadius: AppSpacing.brXl,
+        color: AppColors.surface,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,7 +282,7 @@ class _Headline extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('FUEL USED', style: t.labelSmall),
+                    Text('Fuel used', style: t.labelSmall),
                     const SizedBox(height: 6),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -364,10 +290,13 @@ class _Headline extends StatelessWidget {
                       children: [
                         Text(
                           _fmt(sum.hasData ? sum.litres : null, 2),
-                          style: big(40),
+                          style: AppTypography.figure(
+                            AppColors.textHigh,
+                            size: 38,
+                          ),
                         ),
                         const SizedBox(width: 4),
-                        Text('L', style: big(18)),
+                        Text('L', style: big(16)),
                       ],
                     ),
                   ],
@@ -383,15 +312,21 @@ class _Headline extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('AVG MILEAGE', style: t.labelSmall),
+                    Text('Average mileage', style: t.labelSmall),
                     const SizedBox(height: 6),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text(_fmt(sum.kmPerL, 1), style: big(40)),
+                        Text(
+                          _fmt(sum.kmPerL, 1),
+                          style: AppTypography.figure(
+                            AppColors.textHigh,
+                            size: 38,
+                          ),
+                        ),
                         const SizedBox(width: 4),
-                        Text('km/L', style: big(18)),
+                        Text('km/L', style: big(16)),
                       ],
                     ),
                   ],
@@ -408,11 +343,6 @@ class _Headline extends StatelessWidget {
                 '${sum.km.toStringAsFixed(1)} km ridden',
                 style: t.bodyMedium,
               ),
-              if (price.perLitre != null && sum.hasData)
-                Text(
-                  '≈ ${_money(price, sum.litres)} spent',
-                  style: t.bodyMedium,
-                ),
               if (change != null)
                 Text(
                   change,
@@ -431,11 +361,13 @@ class _ChartCard extends StatelessWidget {
     required this.buckets,
     required this.metric,
     required this.onMetric,
+    required this.symbol,
     required this.hasData,
   });
   final List<FuelBucket> buckets;
   final _Metric metric;
   final ValueChanged<_Metric> onMetric;
+  final String symbol;
   final bool hasData;
 
   @override
@@ -443,11 +375,14 @@ class _ChartCard extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final values = [
       for (final b in buckets)
-        metric == _Metric.litres ? b.litres : (b.kmPerL ?? 0),
+        switch (metric) {
+          _Metric.cost => b.cost,
+          _Metric.litres => b.litres,
+          _Metric.kmPerL => b.kmPerL ?? 0,
+        },
     ];
     final maxV = values.fold<double>(0, (a, b) => b > a ? b : a);
     final top = maxV <= 0 ? 1.0 : maxV * 1.2;
-    final unit = metric == _Metric.litres ? 'L' : 'km/L';
     final barW = (240 / buckets.length).clamp(4.0, 22.0);
 
     return Container(
@@ -457,10 +392,9 @@ class _ChartCard extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.md,
       ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E0E0E),
-        borderRadius: AppSpacing.brLg,
-        border: Border.all(color: AppColors.surfaceLine),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppSpacing.brXl,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -470,13 +404,18 @@ class _ChartCard extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    metric == _Metric.litres
-                        ? 'Fuel used (L)'
-                        : 'Mileage (km/L)',
-                    style: t.titleMedium,
-                  ),
+                  child: Text(switch (metric) {
+                    _Metric.cost => 'Cost ($symbol)',
+                    _Metric.litres => 'Fuel (L)',
+                    _Metric.kmPerL => 'Mileage',
+                  }, style: t.titleMedium),
                 ),
+                _MetricChip(
+                  label: symbol,
+                  selected: metric == _Metric.cost,
+                  onTap: () => onMetric(_Metric.cost),
+                ),
+                const SizedBox(width: 6),
                 _MetricChip(
                   label: 'Litres',
                   selected: metric == _Metric.litres,
@@ -566,7 +505,14 @@ class _ChartCard extends StatelessWidget {
                             t.labelSmall!,
                             children: [
                               TextSpan(
-                                text: '${rod.toY.toStringAsFixed(2)} $unit',
+                                text: switch (metric) {
+                                  _Metric.cost =>
+                                    '$symbol${rod.toY.toStringAsFixed(2)}',
+                                  _Metric.litres =>
+                                    '${rod.toY.toStringAsFixed(2)} L',
+                                  _Metric.kmPerL =>
+                                    '${rod.toY.toStringAsFixed(1)} km/L',
+                                },
                                 style: t.labelLarge,
                               ),
                               if (b.km > 0)
@@ -598,7 +544,7 @@ class _ChartCard extends StatelessWidget {
                               backDrawRodData: BackgroundBarChartRodData(
                                 show: true,
                                 toY: top,
-                                color: const Color(0xFF151515),
+                                color: AppColors.surfaceHigh,
                               ),
                             ),
                           ],
@@ -670,14 +616,15 @@ class _MetricChip extends StatelessWidget {
 }
 
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.sum, required this.price});
+  const _StatsGrid({required this.sum, required this.costs});
   final FuelSummary sum;
-  final FuelPrice price;
+  final FuelCosts costs;
 
   @override
   Widget build(BuildContext context) {
     final best = sum.best?.fuelEfficiencyKmL;
     final worst = sum.worst?.fuelEfficiencyKmL;
+    final per100 = costs.trip(100);
     final tiles = <(IconData, String, String, String?)>[
       (Icons.speed_rounded, 'Consumption', _fmt(sum.lPer100km, 2), 'L/100km'),
       (Icons.route_rounded, 'Distance', sum.km.toStringAsFixed(1), 'km'),
@@ -698,8 +645,8 @@ class _StatsGrid extends StatelessWidget {
       ),
       (
         Icons.payments_outlined,
-        'Fuel cost',
-        price.perLitre == null ? 'Set price' : _money(price, sum.litres),
+        'Petrol for 100 km',
+        per100 == null ? '—' : costs.prices.money(per100),
         null,
       ),
     ];
@@ -735,10 +682,9 @@ class _Tile extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E0E0E),
-        borderRadius: AppSpacing.brMd,
-        border: Border.all(color: AppColors.surfaceLine),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppSpacing.brLg,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -750,7 +696,7 @@ class _Tile extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  label.toUpperCase(),
+                  label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: t.labelSmall,
@@ -767,11 +713,7 @@ class _Tile extends StatelessWidget {
               children: [
                 Text(
                   value,
-                  style: AppTypography.readout(AppColors.textHigh, size: 24)
-                      .copyWith(
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  style: AppTypography.figure(AppColors.textHigh, size: 24),
                 ),
                 if (unit != null) ...[
                   const SizedBox(width: 4),
@@ -786,108 +728,16 @@ class _Tile extends StatelessWidget {
   }
 }
 
-/// Fuel left and estimated range, from the live fuel level and the
-/// lifetime average mileage.
-class _RangeCard extends StatelessWidget {
-  const _RangeCard({required this.tele, required this.lifetime});
-  final VehicleTelemetry? tele;
-  final FuelSummary lifetime;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final pct = tele?.fuelPercent;
-    final hasLevel = pct != null && pct > 0;
-    final left = hasLevel ? kTankLitres * pct / 100 : null;
-    final kmL = lifetime.kmPerL;
-    final range = (left != null && kmL != null) ? left * kmL : null;
-    final fullRange = kmL != null ? kTankLitres * kmL : null;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E0E0E),
-        borderRadius: AppSpacing.brLg,
-        border: Border.all(color: AppColors.surfaceLine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.local_gas_station_rounded, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: Text('Tank & range', style: t.titleMedium)),
-              Text(hasLevel ? '${pct.round()}%' : '—', style: t.titleMedium),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(5),
-            child: LinearProgressIndicator(
-              value: hasLevel ? (pct / 100).clamp(0.0, 1.0) : 0,
-              minHeight: 10,
-              backgroundColor: AppColors.surfaceLine,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: _mini(
-                  t,
-                  'Fuel left',
-                  left == null ? '—' : '${left.toStringAsFixed(1)} L',
-                ),
-              ),
-              Expanded(
-                child: _mini(
-                  t,
-                  'Est. range',
-                  range == null ? '—' : '${range.round()} km',
-                ),
-              ),
-              Expanded(
-                child: _mini(
-                  t,
-                  'Full tank',
-                  fullRange == null ? '—' : '${fullRange.round()} km',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Lifetime average ${_fmt(kmL, 1)} km/L · '
-            '${lifetime.litres.toStringAsFixed(1)} L over '
-            '${lifetime.km.toStringAsFixed(0)} km · '
-            '${kTankLitres.toStringAsFixed(1)} L tank',
-            style: t.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _mini(TextTheme t, String label, String value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label.toUpperCase(), style: t.labelSmall),
-      const SizedBox(height: 2),
-      Text(value, style: t.titleMedium),
-    ],
-  );
-}
-
 class _RideRow extends StatelessWidget {
-  const _RideRow({required this.ride, required this.price});
+  const _RideRow({required this.ride, required this.costs});
   final Ride ride;
-  final FuelPrice price;
+  final FuelCosts costs;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final cost = costs.of(ride);
+    final about = FuelCosts.measured(ride) ? '' : 'about ';
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: ListTile(
@@ -896,12 +746,11 @@ class _RideRow extends StatelessWidget {
           ride.title ?? DateFormat('EEE d MMM · HH:mm').format(ride.startedAt),
         ),
         subtitle: Text(
-          '${ride.distanceKm.toStringAsFixed(1)} km · '
-          '${_fmt(ride.fuelEfficiencyKmL, 1)} km/L'
-          '${price.perLitre != null ? ' · ${_money(price, ride.fuelUsedL!)}' : ''}',
+          '${ride.distanceKm.toStringAsFixed(1)} km, '
+          '$about${costs.litres(ride).toStringAsFixed(2)} L',
         ),
         trailing: Text(
-          '${ride.fuelUsedL!.toStringAsFixed(2)} L',
+          cost == null ? '—' : costs.prices.money(cost),
           style: t.titleMedium,
         ),
       ),

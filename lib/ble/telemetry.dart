@@ -25,13 +25,11 @@ class DiscoveredVehicle {
     required this.id,
     required this.name,
     required this.rssi,
-    this.simulated = false,
   });
 
   final String id;
   final String name;
   final int rssi;
-  final bool simulated;
 
   /// Rough signal bars 0–4.
   int get signalBars {

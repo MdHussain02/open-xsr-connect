@@ -62,15 +62,18 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: AppSpacing.brLg,
-          side: BorderSide(color: line, width: 1),
+          borderRadius: AppSpacing.brXl,
+          // White cards need an edge on a white page; dark ones don't.
+          side: brightness == Brightness.dark
+              ? BorderSide.none
+              : BorderSide(color: line),
         ),
       ),
       dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(54),
-          shape: const RoundedRectangleBorder(borderRadius: AppSpacing.brMd),
+          shape: const StadiumBorder(),
           textStyle: text.labelLarge?.copyWith(fontSize: 15),
         ),
       ),
@@ -79,7 +82,7 @@ class AppTheme {
           minimumSize: const Size.fromHeight(54),
           side: BorderSide(color: line),
           foregroundColor: scheme.onSurface,
-          shape: const RoundedRectangleBorder(borderRadius: AppSpacing.brMd),
+          shape: const StadiumBorder(),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(

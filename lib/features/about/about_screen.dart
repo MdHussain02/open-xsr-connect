@@ -20,7 +20,7 @@ class AboutScreen extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Center(child: Text('XSR Connect', style: t.headlineMedium)),
           Center(
-            child: Text('Version 0.1.0 · personal build', style: t.bodyMedium),
+            child: Text('Version 0.2.0 · personal build', style: t.bodyMedium),
           ),
           const SizedBox(height: AppSpacing.xl),
           Card(
@@ -59,7 +59,11 @@ class AboutScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     'Your rides and vehicle data stay on this device. '
-                    'No account, no cloud, no tracking.',
+                    'No account, no tracking. The map needs the internet: '
+                    'the area you view, what you search for, and the start '
+                    'and end of a route go to OpenStreetMap\'s services. '
+                    'Petrol prices come from a public service, which only '
+                    'gets the name of the nearest big city.',
                     style: t.bodyMedium,
                   ),
                 ],
