@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../theme/app_colors.dart';
 
@@ -18,7 +20,11 @@ import '../theme/app_colors.dart';
 /// The body extends underneath the bar ([Scaffold.extendBody]), so Scaffold
 /// adds the bar's height to `MediaQuery.padding.bottom` for the tab screens;
 /// they add that to their scroll padding so the last item clears the bar.
-class NavScaffold extends StatelessWidget {
+///
+/// Landscape turns the app into an instrument cluster: full screen, screen
+/// kept awake, and the bar behaves like a dock — it slides away after
+/// [dockHideAfter] without a touch and comes back on the next touch.
+class NavScaffold extends StatefulWidget {
   const NavScaffold({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
@@ -26,6 +32,7 @@ class NavScaffold extends StatelessWidget {
   static const double barHeight = 64;
   static const double _sideInset = 24;
   static const double _radius = barHeight / 2;
+  static const Duration dockHideAfter = Duration(seconds: 3);
 
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Dashboard'),
@@ -38,6 +45,61 @@ class NavScaffold extends StatelessWidget {
     (Icons.settings_outlined, Icons.settings_rounded, 'Settings'),
   ];
 
+  @override
+  State<NavScaffold> createState() => _NavScaffoldState();
+}
+
+class _NavScaffoldState extends State<NavScaffold> {
+  bool _landscape = false;
+  bool _dockVisible = true;
+  Timer? _hide;
+
+  StatefulNavigationShell get shell => widget.shell;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (landscape != _landscape) {
+      _landscape = landscape;
+      _applyMode();
+    }
+  }
+
+  void _applyMode() {
+    if (_landscape) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      WakelockPlus.enable();
+      _wake();
+    } else {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      WakelockPlus.disable();
+      _hide?.cancel();
+      if (mounted) setState(() => _dockVisible = true);
+    }
+  }
+
+  /// Any touch shows the dock and restarts the hide timer.
+  void _wake() {
+    _hide?.cancel();
+    if (!_dockVisible && mounted) setState(() => _dockVisible = true);
+    if (!_landscape) return;
+    _hide = Timer(NavScaffold.dockHideAfter, () {
+      if (mounted && _landscape) setState(() => _dockVisible = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    if (_landscape) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      WakelockPlus.disable();
+    }
+    super.dispose();
+  }
+
   void _select(int i) {
     if (i != shell.currentIndex) HapticFeedback.selectionClick();
     shell.goBranch(i, initialLocation: i == shell.currentIndex);
@@ -49,28 +111,58 @@ class NavScaffold extends StatelessWidget {
     final safeBottom = MediaQuery.paddingOf(context).bottom;
 
     final content = _BarContent(
-      items: _items,
+      items: NavScaffold._items,
       index: shell.currentIndex,
-      onSelect: _select,
+      onSelect: (i) {
+        _wake();
+        _select(i);
+      },
     );
 
-    return Scaffold(
-      extendBody: true,
-      body: shell,
-      bottomNavigationBar: Padding(
-        padding: EdgeInsets.fromLTRB(
-          _sideInset,
-          0,
-          _sideInset,
-          math.max(safeBottom, 12) + 6,
-        ),
-        child: SizedBox(
-          height: barHeight,
-          child: isIOS
-              ? _LiquidGlassBar(child: content)
-              : _FrostedBar(child: content),
-        ),
+    Widget bar = Padding(
+      padding: EdgeInsets.fromLTRB(
+        NavScaffold._sideInset,
+        0,
+        NavScaffold._sideInset,
+        math.max(safeBottom, 12) + 6,
       ),
+      child: SizedBox(
+        height: NavScaffold.barHeight,
+        child: isIOS
+            ? _LiquidGlassBar(child: content)
+            : _FrostedBar(child: content),
+      ),
+    );
+
+    if (_landscape) {
+      // A compact dock, centred, that slides off the bottom when idle.
+      bar = Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: IgnorePointer(
+            ignoring: !_dockVisible,
+            child: AnimatedSlide(
+              offset: _dockVisible ? Offset.zero : const Offset(0, 1.4),
+              duration: const Duration(milliseconds: 380),
+              curve: _dockVisible ? Curves.easeOutBack : Curves.easeInCubic,
+              child: AnimatedOpacity(
+                opacity: _dockVisible ? 1 : 0,
+                duration: const Duration(milliseconds: 300),
+                child: bar,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Listener(
+      // Sees every touch without stealing it from the content.
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _landscape ? (_) => _wake() : null,
+      child: Scaffold(extendBody: true, body: shell, bottomNavigationBar: bar),
     );
   }
 }

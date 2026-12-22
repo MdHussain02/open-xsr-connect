@@ -241,7 +241,7 @@ class SimulatedVehicleLink implements VehicleLink {
       gear: _gear,
       coolantTempC: _t.coolantTempC +
           ((68 + load * 30 - (_speed / 150) * 8) - _t.coolantTempC) * 0.004,
-      fuelPercent: (_t.fuelPercent - fuelLph * _dt / 3600 / _tankL * 100)
+      fuelPercent: ((_t.fuelPercent ?? 0) - fuelLph * _dt / 3600 / _tankL * 100)
           .clamp(0, 100),
       throttleDeg: _throttle * _fullThrottleDeg,
       fuelRateLph: fuelLph,

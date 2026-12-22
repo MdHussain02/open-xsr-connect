@@ -11,6 +11,7 @@ import '../../core/widgets/stat_tile.dart';
 import '../../phone/phone_forwarder.dart';
 import '../../state/providers.dart';
 import '../splash/brand_mark.dart';
+import 'landscape_cluster.dart';
 import 'widgets/tach_gauge.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -20,6 +21,14 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Landscape: full-screen car-style cluster.
+    if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: LandscapeCluster(),
+      );
+    }
+
     final tele = ref.watch(telemetryProvider).value ?? VehicleTelemetry.zero;
     final recording = ref.watch(rideRecorderProvider);
 
@@ -65,10 +74,10 @@ class DashboardScreen extends ConsumerWidget {
               row(108, [
                 StatTile(
                   label: 'Fuel',
-                  value: tele.fuelPercent.round().toString(),
+                  value: tele.fuelPercent?.round().toString() ?? '–',
                   unit: '%',
                   icon: Icons.local_gas_station_rounded,
-                  fill: tele.fuelPercent / 100,
+                  fill: (tele.fuelPercent ?? 0) / 100,
                 ),
                 StatTile(
                   label: 'Coolant',
@@ -79,10 +88,10 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 StatTile(
                   label: 'Battery',
-                  value: tele.batteryVolts.toStringAsFixed(1),
+                  value: tele.batteryVolts?.toStringAsFixed(1) ?? '–',
                   unit: 'V',
                   icon: Icons.battery_charging_full_rounded,
-                  fill: ((tele.batteryVolts - 11) / (14.4 - 11)).clamp(0, 1),
+                  fill: (((tele.batteryVolts ?? 11) - 11) / (14.4 - 11)).clamp(0, 1),
                 ),
               ]),
               const SizedBox(height: _gap),
@@ -102,7 +111,7 @@ class DashboardScreen extends ConsumerWidget {
                   valueSize: 28,
                 ),
                 StatTile(
-                  label: 'Ambient',
+                  label: 'Air temp',
                   value: tele.ambientTempC.round().toString(),
                   unit: '°C',
                   icon: Icons.wb_sunny_outlined,
@@ -232,11 +241,12 @@ class _DashDrawer extends StatelessWidget {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.local_parking_rounded),
-              title: const Text('Parking location'),
+              leading: const Icon(Icons.local_gas_station_rounded),
+              title: const Text('Fuel consumption'),
+              subtitle: const Text('Usage, mileage & range'),
               onTap: () {
                 Navigator.pop(context);
-                context.go('/map');
+                context.push('/fuel');
               },
             ),
             const Spacer(),
