@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'app.dart';
 import 'ble/telemetry_map.dart';
 import 'data/app_database.dart';
+import 'phone/phone_forwarder.dart';
 import 'state/providers.dart';
 
 Future<void> main() async {
@@ -19,9 +20,17 @@ Future<void> main() async {
     await LiquidGlass.precache();
   }
 
+  final container = ProviderContainer(
+    overrides: [databaseProvider.overrideWithValue(db)],
+  );
+  // These run even when the bike woke the app and there is no screen:
+  // calls and messages for the meter, and connecting to the saved bike.
+  container.listen(phoneForwarderProvider, (_, __) {});
+  container.listen(autoReconnectProvider, (_, __) {});
+
   runApp(
-    ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+    UncontrolledProviderScope(
+      container: container,
       child: const MotoCompanionApp(),
     ),
   );

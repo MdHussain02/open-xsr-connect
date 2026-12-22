@@ -88,6 +88,20 @@ class _SplashScreenState extends State<SplashScreen>
     _c.addStatusListener((s) {
       if (s == AnimationStatus.completed) _leave();
     });
+    // The app may be running without a screen, waiting for the bike: no
+    // opening, and above all no sound, until someone is looking.
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _play();
+    } else {
+      _shown = AppLifecycleListener(onResume: _play);
+    }
+  }
+
+  AppLifecycleListener? _shown;
+
+  void _play() {
+    _shown?.dispose();
+    _shown = null;
     _c.forward();
     _prepareRev();
   }
@@ -133,6 +147,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
+    _shown?.dispose();
     _revTimer?.cancel();
     if (_revStarted) {
       // Let the last few ms of the rev ring out past the hand-off.

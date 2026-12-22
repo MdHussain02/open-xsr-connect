@@ -145,7 +145,11 @@ class _TourScreenState extends State<TourScreen> {
                         'Allow Bluetooth, and accept if your phone asks to '
                         'pair.',
                       ),
-                      Text('Next time, the app looks for your bike by itself.'),
+                      Text(
+                        'Next time, the app connects by itself. To have the '
+                        'dashboard open too, go to Settings, then Connect '
+                        'automatically.',
+                      ),
                     ],
                   ),
                   const _Page(
